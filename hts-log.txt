@@ -1,0 +1,19 @@
+HTTrack3.49-2+htsswf+htsjava launched on Mon, 30 Nov 2026 17:36:37 at https://tslaxainvestment.pro +*.png +*.gif +*.jpg +*.jpeg +*.css +*.js -ad.doubleclick.net/* -mime:application/foobar
+(winhttrack -qwC2%Ps2u1%s%uN0%I0p3DaK0H0%kf2A25000%f#f -F "Mozilla/4.5 (compatible; HTTrack 3.0x; Windows 98)" -%F "<!-- Mirrored from %s%s by HTTrack Website Copier/3.x [XR&CO'2014], %s -->" -%l "en, *" https://tslaxainvestment.pro -O1 "C:\My Web Sites\great" +*.png +*.gif +*.jpg +*.jpeg +*.css +*.js -ad.doubleclick.net/* -mime:application/foobar )
+
+Information, Warnings and Errors reported for this mirror:
+note:	the hts-log.txt file, and hts-cache folder, may contain sensitive information,
+	such as username/password authentication for websites mirrored in this project
+	do not share these files/folders if you want these information to remain private
+
+17:37:27	Error: 	"Not Found" (404) at link https://tslaxainvestment.pro/index.htm (from https://tslaxainvestment.pro/shop.html)
+17:37:32	Error: 	"Not Found" (404) at link https://tslaxainvestment.pro/invest/register (from https://tslaxainvestment.pro/shop.html)
+17:37:59	Error: 	"Unauthorized" (401) at link https://res.cloudinary.com/do2jdvxzh/image/upload/v1776248208/projects/doge-reserve.jpg (from https://tslaxainvestment.pro/invest.html)
+17:37:59	Error: 	"Unauthorized" (401) at link https://res.cloudinary.com/do2jdvxzh/image/upload/v1776248181/projects/xai-colossus.jpg (from https://tslaxainvestment.pro/invest.html)
+17:37:59	Error: 	"Unauthorized" (401) at link https://res.cloudinary.com/do2jdvxzh/image/upload/v1776248179/projects/tesla-gigafactory-mexico.jpg (from https://tslaxainvestment.pro/invest.html)
+17:38:02	Error: 	"Not Found" (404) at link https://tslaxainvestment.pro/cdn-cgi/l/email-protection (from https://tslaxainvestment.pro/privacy.html)
+17:38:04	Error: 	"Unauthorized" (401) at link https://res.cloudinary.com/do2jdvxzh/image/upload/v1776248290/projects/neuralink-n2.jpg (from https://tslaxainvestment.pro/markets.html)
+17:38:04	Error: 	"Unauthorized" (401) at link https://res.cloudinary.com/do2jdvxzh/image/upload/v1776248177/projects/spacex-starship.jpg (from https://tslaxainvestment.pro/markets.html)
+
+HTTrack Website Copier/3.49-2 mirror complete in 1 minutes 27 seconds : 128 links scanned, 119 files written (12440165 bytes overall) [10082794 bytes received at 115894 bytes/sec], 3273746 bytes transferred using HTTP compression in 81 files, ratio 23%, 14.2 requests per connection
+(8 errors, 0 warnings, 0 messages)
