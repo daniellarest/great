@@ -19,7 +19,7 @@ form.addEventListener('submit', async (event) => {
       },
     });
     saveAccessToken(result.accessToken);
-    window.location.assign('/app/dashboard.html');
+    window.location.assign('/dashboard.html');
   } catch (error) {
     errorMessage.textContent = error.message;
   } finally {

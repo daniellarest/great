@@ -21,7 +21,7 @@ financial product.
 The mirrored frontend is served from `tslaxainvestment.pro/`; `/` redirects to
 its `index.html`, and its relative HTML, asset, and page links are served by the
 same application. The original app landing and authentication pages are under
-`/app/`; successful sign-in or registration opens `/app/dashboard.html`.
+`/app/`; successful sign-in or registration opens `/dashboard.html`.
 On startup, the API initializes the `users` collection and its email index;
 MongoDB creates the database named in the path portion of `MONGODB_URI` if it
 does not already exist. The demo portfolio and paper-trade history are stored
