@@ -1,7 +1,12 @@
 import { Router } from 'express';
 import bcrypt from 'bcryptjs';
 import jwt from 'jsonwebtoken';
-import { User } from '../models/User.js';
+import {
+  createUser,
+  DuplicateEmailError,
+  findUserByEmail,
+  updateUserProfile,
+} from '../models/User.js';
 import { config } from '../config.js';
 import { DemoApiError } from '../domain/paper-trading.js';
 import { authenticate } from '../middleware/authenticate.js';
@@ -13,8 +18,27 @@ function publicUser(user) {
     id: user.id,
     name: user.name,
     email: user.email,
+    phone: user.phone ?? '',
     createdAt: user.createdAt,
   };
+}
+
+function validateProfile(body) {
+  if (!body || typeof body !== 'object' || Array.isArray(body)) {
+    throw new DemoApiError(400, 'Request body must be a JSON object.');
+  }
+
+  const name = typeof body.name === 'string' ? body.name.trim() : '';
+  if (name.length < 1 || name.length > 100) {
+    throw new DemoApiError(400, 'Name must be between 1 and 100 characters.');
+  }
+
+  const phone = typeof body.phone === 'string' ? body.phone.trim() : '';
+  if (phone.length > 32 || (phone && !/^[+\d\s().-]+$/.test(phone))) {
+    throw new DemoApiError(400, 'Phone number has an invalid format.');
+  }
+
+  return { name, phone };
 }
 
 function issueToken(user) {
@@ -95,14 +119,12 @@ authRouter.post('/register', async (req, res) => {
   const passwordHash = await bcrypt.hash(password, 12);
 
   try {
-    const user = await User.create({
+    const user = await createUser({
       name,
       email,
       phone,
       referralCode,
       passwordHash,
-      cashCents: 1_000_000,
-      startingCashCents: 1_000_000,
     });
     return res.status(201).json({
       demoMode: true,
@@ -112,7 +134,7 @@ authRouter.post('/register', async (req, res) => {
       user: publicUser(user),
     });
   } catch (error) {
-    if (error?.code === 11000) {
+    if (error instanceof DuplicateEmailError) {
       throw new DemoApiError(409, 'An account with that email already exists.');
     }
     throw error;
@@ -121,7 +143,7 @@ authRouter.post('/register', async (req, res) => {
 
 authRouter.post('/login', async (req, res) => {
   const { email, password } = validateCredentials(req.body);
-  const user = await User.findOne({ email }).select('+passwordHash');
+  const user = await findUserByEmail(email);
   if (!user || !(await bcrypt.compare(password, user.passwordHash))) {
     throw new DemoApiError(401, 'Invalid email or password.');
   }
@@ -136,5 +158,14 @@ authRouter.post('/login', async (req, res) => {
 });
 
 authRouter.get('/me', authenticate, (req, res) => {
+  return res.json({ demoMode: true, user: publicUser(req.user) });
+});
+
+authRouter.patch('/me', authenticate, async (req, res) => {
+  const profile = validateProfile(req.body);
+  const updated = await updateUserProfile(req.user, profile);
+  if (!updated) {
+    throw new DemoApiError(404, 'Account no longer exists.');
+  }
   return res.json({ demoMode: true, user: publicUser(req.user) });
 });

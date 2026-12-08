@@ -1,5 +1,5 @@
 import jwt from 'jsonwebtoken';
-import { User } from '../models/User.js';
+import { findUserById } from '../models/User.js';
 import { config } from '../config.js';
 
 export async function authenticate(req, res, next) {
@@ -25,7 +25,7 @@ export async function authenticate(req, res, next) {
   }
 
   try {
-    const user = await User.findById(payload.sub);
+    const user = await findUserById(payload.sub);
     if (!user) {
       return res.status(401).json({ error: 'Account no longer exists.' });
     }

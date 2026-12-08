@@ -11,14 +11,21 @@ if (
   );
 }
 
-const mongoUri = process.env.MONGODB_URI;
-if (!mongoUri) {
-  throw new Error('MONGODB_URI must be set.');
+const databaseUrl =
+  process.env.TURSO_DATABASE_URL ??
+  (process.env.NODE_ENV === 'production' ? undefined : 'file:./local.db');
+if (!databaseUrl) {
+  throw new Error('TURSO_DATABASE_URL must be set in production.');
+}
+const databaseAuthToken = process.env.TURSO_AUTH_TOKEN;
+if (process.env.NODE_ENV === 'production' && !databaseAuthToken) {
+  throw new Error('TURSO_AUTH_TOKEN must be set in production.');
 }
 
 export const config = {
   port: Number.parseInt(process.env.PORT ?? '4000', 10),
-  mongoUri,
+  databaseUrl,
+  databaseAuthToken,
   jwtSecret,
   clientOrigins: (process.env.CLIENT_ORIGIN ?? '')
     .split(',')

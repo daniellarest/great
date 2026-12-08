@@ -5,7 +5,9 @@ import {
   DemoApiError,
   summarizePortfolio,
 } from '../domain/paper-trading.js';
+import { randomUUID } from 'node:crypto';
 import { authenticate } from '../middleware/authenticate.js';
+import { saveUserPortfolio } from '../models/User.js';
 
 export const demoRouter = Router();
 
@@ -55,34 +57,28 @@ demoRouter.post('/trades', authenticate, async (req, res) => {
   const result = applyPaperTrade(
     {
       cashCents: req.user.cashCents,
-      holdings: req.user.holdings.map((holding) => holding.toObject()),
+      holdings: req.user.holdings.map((holding) => ({ ...holding })),
     },
     { ...req.body, symbol },
     asset,
   );
 
-  req.user.cashCents = result.cashCents;
-  req.user.holdings = result.holdings;
-  req.user.recentTrades.push(result.trade);
-  if (req.user.recentTrades.length > 100) {
-    req.user.recentTrades.splice(0, req.user.recentTrades.length - 100);
-  }
-
-  try {
-    await req.user.save();
-  } catch (error) {
-    if (error?.name === 'VersionError') {
-      throw new DemoApiError(
-        409,
-        'Portfolio changed during this request. Reload it and retry.',
-      );
-    }
-    throw error;
+  const trade = { ...result.trade, id: randomUUID() };
+  const saved = await saveUserPortfolio(req.user, {
+    cashCents: result.cashCents,
+    holdings: result.holdings,
+    recentTrades: [...req.user.recentTrades, trade],
+  });
+  if (!saved) {
+    throw new DemoApiError(
+      409,
+      'Portfolio changed during this request. Reload it and retry.',
+    );
   }
 
   return res.status(201).json({
     demoMode: true,
-    trade: result.trade,
+    trade,
     portfolio: summarizePortfolio(req.user, DEMO_ASSET_BY_SYMBOL),
   });
 });

@@ -142,7 +142,7 @@ export function summarizePortfolio(portfolio, assetsBySymbol) {
     demoMode: true,
     currency: 'USD',
     cashCents: portfolio.cashCents,
-    startingCashCents: portfolio.startingCashCents ?? 1_000_000,
+    startingCashCents: portfolio.startingCashCents ?? 0,
     holdings,
     holdingsValueCents,
     totalValueCents: portfolio.cashCents + holdingsValueCents,

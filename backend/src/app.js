@@ -6,7 +6,7 @@ import { DemoApiError } from './domain/paper-trading.js';
 import { authRouter } from './routes/auth.js';
 import { demoRouter } from './routes/demo.js';
 import { config } from './config.js';
-import mongoose from 'mongoose';
+import { checkDatabase } from './models/User.js';
 import { fileURLToPath } from 'node:url';
 
 export const app = express();
@@ -81,12 +81,12 @@ app.use(
   }),
 );
 
-app.get('/api/health', (req, res) => {
-  const databaseConnected = mongoose.connection.readyState === 1;
-  return res.status(databaseConnected ? 200 : 503).json({
-    ok: databaseConnected,
+app.get('/api/health', async (req, res) => {
+  await checkDatabase();
+  return res.json({
+    ok: true,
     demoMode: true,
-    database: databaseConnected ? 'connected' : 'disconnected',
+    database: 'connected',
   });
 });
 
@@ -138,10 +138,6 @@ app.use((error, req, res, next) => {
   if (error?.name === 'ValidationError') {
     return res.status(400).json({ error: 'Request data failed validation.' });
   }
-  if (error?.name === 'MongoServerError' && error?.code === 11000) {
-    return res.status(409).json({ error: 'That record already exists.' });
-  }
-
   console.error(error);
   return res.status(500).json({ error: 'Internal server error.' });
 });

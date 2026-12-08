@@ -1,0 +1,13 @@
+[build]
+  command = "cd backend && npm ci"
+  publish = "tslaxainvestment.pro"
+  functions = "backend/netlify/functions"
+
+[functions]
+  node_bundler = "esbuild"
+
+[[redirects]]
+  from = "/api/*"
+  to = "/.netlify/functions/api/api/:splat"
+  status = 200
+  force = true
