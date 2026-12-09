@@ -25,7 +25,8 @@ export async function authenticate(req, res, next) {
   }
 
   try {
-    const user = await findUserById(payload.sub);
+    // req.db will be the D1 binding (we will attach it later)
+    const user = await findUserById(req.db, payload.sub);
     if (!user) {
       return res.status(401).json({ error: 'Account no longer exists.' });
     }
