@@ -11,13 +11,22 @@ form.addEventListener('submit', async (event) => {
 
   try {
     const formData = new FormData(form);
+    const localPhone = String(formData.get('phone') || '').trim();
+    const phoneDigits = localPhone.replace(/\D/g, '');
+    const callingCode = formData.get('phone_country_code') || '+1';
+    const phone = phoneDigits ? `${callingCode}${phoneDigits}` : '';
+
+    if (localPhone && (phoneDigits.length < 4 || phoneDigits.length > 14)) {
+      throw new Error('Enter a valid phone number.');
+    }
+
     const result = await apiRequest('/auth/register', {
       method: 'POST',
       body: {
         name: formData.get('full_name'),
         email: formData.get('email'),
         password: formData.get('password'),
-        phone: formData.get('phone'),
+        phone,
         referralCode: formData.get('ref'),
       },
     });
