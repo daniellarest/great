@@ -119,7 +119,7 @@ authRouter.post('/register', async (req, res) => {
   const passwordHash = await bcrypt.hash(password, 12);
 
   try {
-    const user = await createUser({
+    const user = await createUser(req.db, {
       name,
       email,
       phone,
@@ -143,7 +143,7 @@ authRouter.post('/register', async (req, res) => {
 
 authRouter.post('/login', async (req, res) => {
   const { email, password } = validateCredentials(req.body);
-  const user = await findUserByEmail(email);
+  const user = await findUserByEmail(req.db, email);
   if (!user || !(await bcrypt.compare(password, user.passwordHash))) {
     throw new DemoApiError(401, 'Invalid email or password.');
   }
@@ -163,7 +163,7 @@ authRouter.get('/me', authenticate, (req, res) => {
 
 authRouter.patch('/me', authenticate, async (req, res) => {
   const profile = validateProfile(req.body);
-  const updated = await updateUserProfile(req.user, profile);
+  const updated = await updateUserProfile(req.db, req.user, profile);
   if (!updated) {
     throw new DemoApiError(404, 'Account no longer exists.');
   }
