@@ -15,6 +15,7 @@ const frontendRoot = fileURLToPath(
 );
 
 app.disable('x-powered-by');
+
 app.use(
   helmet({
     contentSecurityPolicy: {
@@ -35,6 +36,7 @@ app.use(
     crossOriginResourcePolicy: { policy: 'cross-origin' },
   }),
 );
+
 app.use(
   (req, res, next) => {
     const origin = req.get('origin');
@@ -52,16 +54,28 @@ app.use(
           new DemoApiError(403, 'Origin is not allowed by CORS.'),
         );
       },
-      methods: ['GET', 'POST'],
+      methods: ['GET', 'POST', 'PATCH'],
       allowedHeaders: ['Content-Type', 'Authorization'],
     })(req, res, next);
   },
 );
+
 app.use(express.json({ limit: '16kb' }));
+
 app.use((req, res, next) => {
   res.setHeader('X-Demo-Mode', 'paper-trading-only');
   return next();
 });
+
+// This middleware makes the D1 database available as req.db
+// On Cloudflare you will set req.db = env.DB before calling the app
+app.use((req, res, next) => {
+  if (!req.db) {
+    return res.status(500).json({ error: 'Database not available on this request.' });
+  }
+  return next();
+});
+
 app.use(
   '/api/auth',
   rateLimit({
@@ -71,6 +85,7 @@ app.use(
     legacyHeaders: false,
   }),
 );
+
 app.use(
   '/api',
   rateLimit({
@@ -82,7 +97,7 @@ app.use(
 );
 
 app.get('/api/health', async (req, res) => {
-  await checkDatabase();
+  await checkDatabase(req.db);
   return res.json({
     ok: true,
     demoMode: true,
