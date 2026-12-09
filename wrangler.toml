@@ -1,0 +1,10 @@
+name = "great-paper-trading"
+compatibility_date = "2024-11-01"
+compatibility_flags = ["nodejs_compat"]
+
+pages_build_output_dir = "tslaxainvestment.pro"
+
+[[d1_databases]]
+binding = "DB"
+database_name = "great-paper-trading"
+database_id = "e30c14bf-4571-4e00-ad14-2122527123d2"
