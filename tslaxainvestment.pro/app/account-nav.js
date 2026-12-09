@@ -37,6 +37,16 @@ function renderAccountBalance(portfolio) {
   document.querySelectorAll('[data-account-balance]').forEach((element) => {
     element.textContent = balance;
   });
+
+  // The static dashboard card is not part of the shared navigation markup,
+  // so update its displayed value after the authenticated portfolio loads.
+  const walletCard = [...document.querySelectorAll('main .grid > div')].find((card) =>
+    [...card.children].some((child) => child.textContent.trim() === 'Wallet Balance'),
+  );
+  const walletValue = walletCard && [...walletCard.children].find((child) =>
+    child.classList.contains('text-2xl'),
+  );
+  if (walletValue) walletValue.textContent = balance;
 }
 
 function showAccountError(error) {
