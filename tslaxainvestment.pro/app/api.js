@@ -15,19 +15,26 @@ export function clearAccessToken() {
 export async function apiRequest(path, { method = 'GET', body } = {}) {
   const headers = new Headers();
   const token = getAccessToken();
-  if (token) {
-    headers.set('Authorization', `Bearer ${token}`);
-  }
-  if (body !== undefined) {
-    headers.set('Content-Type', 'application/json');
-  }
+  if (token) headers.set('Authorization', `Bearer ${token}`);
+  if (body !== undefined) headers.set('Content-Type', 'application/json');
 
   const response = await fetch(`/api${path}`, {
     method,
     headers,
     body: body === undefined ? undefined : JSON.stringify(body),
   });
-  const data = await response.json();
+
+  const responseText = await response.text();
+  let data = null;
+  if (responseText) {
+    try {
+      data = JSON.parse(responseText);
+    } catch {
+      throw new Error(
+        `The server returned an invalid response (${response.status}). The API Worker may not be deployed.`,
+      );
+    }
+  }
 
   if (!response.ok) {
     if (
@@ -39,10 +46,10 @@ export async function apiRequest(path, { method = 'GET', body } = {}) {
       clearAccessToken();
       window.location.replace('/app/login.html');
     }
-    throw new Error(data.error || `Request failed (${response.status}).`);
+    throw new Error(data?.error || `Request failed (${response.status}).`);
   }
 
-  return data;
+  return data || {};
 }
 
 export function parseQuantityMilliShares(value) {
@@ -51,8 +58,7 @@ export function parseQuantityMilliShares(value) {
   }
 
   const [whole, fraction = ''] = value.split('.');
-  const quantityMilliShares =
-    Number(whole) * 1000 + Number(fraction.padEnd(3, '0'));
+  const quantityMilliShares = Number(whole) * 1000 + Number(fraction.padEnd(3, '0'));
   if (
     !Number.isSafeInteger(quantityMilliShares) ||
     quantityMilliShares < 1 ||
