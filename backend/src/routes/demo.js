@@ -64,7 +64,7 @@ demoRouter.post('/trades', authenticate, async (req, res) => {
   );
 
   const trade = { ...result.trade, id: randomUUID() };
-  const saved = await saveUserPortfolio(req.user, {
+  const saved = await saveUserPortfolio(req.db, req.user, {
     cashCents: result.cashCents,
     holdings: result.holdings,
     recentTrades: [...req.user.recentTrades, trade],
