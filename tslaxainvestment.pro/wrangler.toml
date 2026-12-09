@@ -3,5 +3,8 @@ compatibility_date = "2026-12-08"
 
 [assets]
 directory = "."
-# Optional: if you want SPA-style fallback for missing routes
-# not_found_handling = "single-page-application"
+
+[[d1_databases]]
+binding = "DB"
+database_name = "great-paper-trading"
+database_id = "e30c14bf-4571-4e00-ad14-2122527123d2"
