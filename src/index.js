@@ -131,24 +131,47 @@ async function verifyPassword(password, encoded) {
 }
 
 async function initializeDatabase(db) {
-  await db.batch([
-    db.prepare(`
-      CREATE TABLE IF NOT EXISTS users (
-        id TEXT PRIMARY KEY,
-        name TEXT NOT NULL,
-        email TEXT NOT NULL COLLATE NOCASE UNIQUE,
-        phone TEXT,
-        referral_code TEXT,
-        password_hash TEXT NOT NULL,
-        cash_cents INTEGER NOT NULL,
-        starting_cash_cents INTEGER NOT NULL,
-        holdings_json TEXT NOT NULL,
-        recent_trades_json TEXT NOT NULL,
-        created_at TEXT NOT NULL,
-        version INTEGER NOT NULL DEFAULT 0
-      )
-    `),
-  ]);
+  await db.prepare(`
+    CREATE TABLE IF NOT EXISTS users (
+      id TEXT PRIMARY KEY,
+      name TEXT NOT NULL,
+      email TEXT NOT NULL COLLATE NOCASE UNIQUE,
+      phone TEXT,
+      referral_code TEXT,
+      password_hash TEXT NOT NULL,
+      cash_cents INTEGER NOT NULL DEFAULT 0,
+      starting_cash_cents INTEGER NOT NULL DEFAULT 0,
+      holdings_json TEXT NOT NULL DEFAULT '[]',
+      recent_trades_json TEXT NOT NULL DEFAULT '[]',
+      created_at TEXT NOT NULL,
+      version INTEGER NOT NULL DEFAULT 0,
+      wallet_balance_cents INTEGER NOT NULL DEFAULT 0,
+      profit_earned_cents INTEGER NOT NULL DEFAULT 0,
+      total_deposited_cents INTEGER NOT NULL DEFAULT 0,
+      active_investments_cents INTEGER NOT NULL DEFAULT 0
+    )
+  `).run();
+
+  const tableInfo = await db.prepare('PRAGMA table_info(users)').all();
+  const existingColumns = new Set((tableInfo.results || []).map((column) => column.name));
+  const additions = [
+    ['wallet_balance_cents', 'INTEGER NOT NULL DEFAULT 0'],
+    ['profit_earned_cents', 'INTEGER NOT NULL DEFAULT 0'],
+    ['total_deposited_cents', 'INTEGER NOT NULL DEFAULT 0'],
+    ['active_investments_cents', 'INTEGER NOT NULL DEFAULT 0'],
+  ];
+
+  for (const [column, definition] of additions) {
+    if (existingColumns.has(column)) continue;
+    try {
+      await db.prepare(`ALTER TABLE users ADD COLUMN ${column} ${definition}`).run();
+      if (column === 'wallet_balance_cents') {
+        await db.prepare('UPDATE users SET wallet_balance_cents = cash_cents').run();
+      }
+    } catch (error) {
+      if (!/duplicate column/i.test(error?.message || '')) throw error;
+    }
+  }
 }
 
 function publicUser(row) {
@@ -169,7 +192,7 @@ function mapUser(row) {
     email: row.email,
     phone: row.phone ?? undefined,
     passwordHash: row.password_hash,
-    cashCents: Number(row.cash_cents),
+    cashCents: Number(row.wallet_balance_cents ?? row.cash_cents),
     startingCashCents: Number(row.starting_cash_cents),
     holdings: JSON.parse(row.holdings_json || '[]'),
     recentTrades: JSON.parse(row.recent_trades_json || '[]'),
@@ -200,6 +223,124 @@ async function authenticate(request, env) {
   return { user };
 }
 
+async function authenticateAdmin(request, env) {
+  const auth = await authenticate(request, env);
+  if (auth.error) return auth;
+
+  const configuredAdminEmail = typeof env.ADMIN_EMAIL === 'string'
+    ? env.ADMIN_EMAIL.trim().toLowerCase()
+    : '';
+  if (!configuredAdminEmail) {
+    return { error: json({ error: 'Admin access is not configured for this deployment.' }, 503) };
+  }
+  if (auth.user.email.toLowerCase() !== configuredAdminEmail) {
+    return { error: json({ error: 'Administrator access required.' }, 403) };
+  }
+  return auth;
+}
+
+async function handleAdminRequest(request, env, url) {
+  const auth = await authenticateAdmin(request, env);
+  if (auth.error) return auth.error;
+  const adminEmail = auth.user.email.toLowerCase();
+
+  if (url.pathname === '/api/admin/users' && request.method === 'GET') {
+    const search = (url.searchParams.get('q') || '').trim().slice(0, 100);
+    const rows = await env.DB.prepare(`
+      SELECT id, name, email, phone, wallet_balance_cents, profit_earned_cents,
+        total_deposited_cents, active_investments_cents, created_at
+      FROM users
+      WHERE (? = '' OR instr(lower(name), lower(?)) > 0 OR instr(lower(email), lower(?)) > 0)
+      ORDER BY created_at DESC
+      LIMIT 200
+    `).bind(search, search, search).all();
+    const count = await env.DB.prepare('SELECT COUNT(*) AS total FROM users').first();
+    return json({
+      total: Number(count?.total || 0),
+      users: (rows.results || []).map((row) => ({
+        id: row.id,
+        name: row.name,
+        email: row.email,
+        phone: row.phone || '',
+        walletBalanceCents: Number(row.wallet_balance_cents || 0),
+        profitEarnedCents: Number(row.profit_earned_cents || 0),
+        totalDepositedCents: Number(row.total_deposited_cents || 0),
+        activeInvestmentsCents: Number(row.active_investments_cents || 0),
+        createdAt: row.created_at,
+      })),
+    });
+  }
+
+  const match = /^\/api\/admin\/users\/([^/]+)\/balances$/.exec(url.pathname);
+  if (match && request.method === 'PATCH') {
+    let userId;
+    try {
+      userId = decodeURIComponent(match[1]);
+    } catch {
+      return json({ error: 'Invalid account identifier.' }, 400);
+    }
+
+    const body = await readJson(request);
+    if (!body || typeof body !== 'object' || Array.isArray(body)) {
+      return json({ error: 'Request body must be an object.' }, 400);
+    }
+
+    const fields = [
+      ['walletBalanceCents', 'wallet_balance_cents'],
+      ['profitEarnedCents', 'profit_earned_cents'],
+      ['totalDepositedCents', 'total_deposited_cents'],
+      ['activeInvestmentsCents', 'active_investments_cents'],
+    ];
+    for (const [apiName] of fields) {
+      if (!Number.isSafeInteger(body[apiName]) || body[apiName] < 0 || body[apiName] > 1_000_000_000_000) {
+        return json({ error: `Invalid ${apiName}; provide a non-negative amount in cents.` }, 400);
+      }
+    }
+    const reason = typeof body.reason === 'string' ? body.reason.trim() : '';
+    if (reason.length < 3 || reason.length > 200) {
+      return json({ error: 'Add an audit note between 3 and 200 characters.' }, 400);
+    }
+
+    const before = await env.DB.prepare(`
+      SELECT wallet_balance_cents, profit_earned_cents, total_deposited_cents, active_investments_cents
+      FROM users WHERE id = ?
+    `).bind(userId).first();
+    if (!before) return json({ error: 'Account not found.' }, 404);
+
+    const after = Object.fromEntries(fields.map(([apiName]) => [apiName, body[apiName]]));
+    const changeId = crypto.randomUUID();
+    const timestamp = new Date().toISOString();
+    await env.DB.batch([
+      env.DB.prepare(`
+        UPDATE users SET
+          wallet_balance_cents = ?,
+          cash_cents = ?,
+          profit_earned_cents = ?,
+          total_deposited_cents = ?,
+          active_investments_cents = ?,
+          version = version + 1
+        WHERE id = ?
+      `).bind(
+        body.walletBalanceCents,
+        body.walletBalanceCents,
+        body.profitEarnedCents,
+        body.totalDepositedCents,
+        body.activeInvestmentsCents,
+        userId,
+      ),
+      env.DB.prepare(`
+        INSERT INTO admin_balance_adjustments (
+          id, user_id, admin_email, before_json, after_json, reason, created_at
+        ) VALUES (?, ?, ?, ?, ?, ?, ?)
+      `).bind(changeId, userId, adminEmail, JSON.stringify(before), JSON.stringify(after), reason, timestamp),
+    ]);
+
+    return json({ ok: true, changeId, userId, balances: after, updatedAt: timestamp });
+  }
+
+  return json({ error: 'Admin route not found.' }, 404);
+}
+
 const ASSETS = Object.freeze([
   { symbol: 'EVX', name: 'Synthetic Electric Mobility Index', priceCents: 18425, changeBasisPoints: 125, currency: 'USD', simulated: true },
   { symbol: 'ORB', name: 'Synthetic Space Exploration Index', priceCents: 9270, changeBasisPoints: -80, currency: 'USD', simulated: true },
@@ -219,6 +360,10 @@ export default {
 
       try {
         await initializeDatabase(env.DB);
+
+        if (url.pathname.startsWith('/api/admin/')) {
+          return await handleAdminRequest(request, env, url);
+        }
 
         if (url.pathname === '/api/health') {
           await env.DB.prepare('SELECT 1').first();
@@ -261,8 +406,9 @@ export default {
           await env.DB.prepare(`
             INSERT INTO users (
               id, name, email, phone, referral_code, password_hash,
-              cash_cents, starting_cash_cents, holdings_json, recent_trades_json, created_at, version
-            ) VALUES (?, ?, ?, ?, ?, ?, 0, 0, '[]', '[]', ?, 0)
+              cash_cents, starting_cash_cents, holdings_json, recent_trades_json, created_at,
+              wallet_balance_cents, profit_earned_cents, total_deposited_cents, active_investments_cents
+            ) VALUES (?, ?, ?, ?, ?, ?, 0, 0, '[]', '[]', ?, 0, 0, 0, 0)
           `).bind(id, name, email, phone || null, referralCode || null, passwordHash, createdAt).run();
 
           const row = await env.DB.prepare('SELECT * FROM users WHERE id = ?').bind(id).first();
