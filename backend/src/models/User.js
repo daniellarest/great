@@ -1,77 +1,55 @@
-import { randomUUID } from 'node:crypto';
-import { createClient } from '@libsql/client';
-import { config } from '../config.js';
-
-const client = createClient({
-  url: config.databaseUrl,
-  ...(config.databaseAuthToken
-    ? { authToken: config.databaseAuthToken }
-    : {}),
-});
-
-let initialization;
+// src/models/User.js
+// D1 version (replaces Turso / @libsql/client)
 
 export class DuplicateEmailError extends Error {}
 
-export async function initializeDatabase() {
-  if (!initialization) {
-    initialization = (async () => {
-      await client.execute(`
-        CREATE TABLE IF NOT EXISTS users (
-          id TEXT PRIMARY KEY,
-          name TEXT NOT NULL,
-          email TEXT NOT NULL COLLATE NOCASE UNIQUE,
-          phone TEXT,
-          referral_code TEXT,
-          password_hash TEXT NOT NULL,
-          cash_cents INTEGER NOT NULL,
-          starting_cash_cents INTEGER NOT NULL,
-          holdings_json TEXT NOT NULL,
-          recent_trades_json TEXT NOT NULL,
-          created_at TEXT NOT NULL,
-          version INTEGER NOT NULL DEFAULT 0
-        )
-      `);
-      await client.execute(`
-        CREATE TABLE IF NOT EXISTS schema_migrations (
-          version INTEGER PRIMARY KEY
-        )
-      `);
-      await client.batch(
-        [
-          {
-            sql: 'INSERT OR IGNORE INTO schema_migrations (version) VALUES (1)',
-          },
-          {
-            sql: `UPDATE users
-              SET cash_cents = 0, starting_cash_cents = 0
-              WHERE changes() = 1`,
-          },
-        ],
-        'write',
-      );
-    })().catch((error) => {
-      initialization = undefined;
-      throw error;
-    });
-  }
-  await initialization;
+/**
+ * Initialize tables (safe to call multiple times).
+ * @param {D1Database} db
+ */
+export async function initializeDatabase(db) {
+  await db.batch([
+    db.prepare(`
+      CREATE TABLE IF NOT EXISTS users (
+        id TEXT PRIMARY KEY,
+        name TEXT NOT NULL,
+        email TEXT NOT NULL COLLATE NOCASE UNIQUE,
+        phone TEXT,
+        referral_code TEXT,
+        password_hash TEXT NOT NULL,
+        cash_cents INTEGER NOT NULL,
+        starting_cash_cents INTEGER NOT NULL,
+        holdings_json TEXT NOT NULL,
+        recent_trades_json TEXT NOT NULL,
+        created_at TEXT NOT NULL,
+        version INTEGER NOT NULL DEFAULT 0
+      )
+    `),
+    db.prepare(`
+      CREATE TABLE IF NOT EXISTS schema_migrations (
+        version INTEGER PRIMARY KEY
+      )
+    `),
+    db.prepare(`INSERT OR IGNORE INTO schema_migrations (version) VALUES (1)`),
+  ]);
 }
 
-export async function checkDatabase() {
-  await initializeDatabase();
-  await client.execute('SELECT 1');
+/**
+ * Simple health check
+ * @param {D1Database} db
+ */
+export async function checkDatabase(db) {
+  await initializeDatabase(db);
+  await db.prepare('SELECT 1').first();
   return true;
 }
 
-export async function closeDatabase() {
-  await client.close();
-}
-
+/**
+ * Map a D1 row to the application user object
+ */
 function mapUser(row) {
-  if (!row) {
-    return null;
-  }
+  if (!row) return null;
+
   return {
     id: String(row.id),
     name: row.name,
@@ -81,23 +59,60 @@ function mapUser(row) {
     passwordHash: row.password_hash,
     cashCents: Number(row.cash_cents),
     startingCashCents: Number(row.starting_cash_cents),
-    holdings: JSON.parse(row.holdings_json),
-    recentTrades: JSON.parse(row.recent_trades_json),
+    holdings: JSON.parse(row.holdings_json || '[]'),
+    recentTrades: JSON.parse(row.recent_trades_json || '[]'),
     createdAt: new Date(row.created_at),
     version: Number(row.version),
   };
 }
 
-export async function createUser({
+/**
+ * Create a new user
+ * @param {D1Database} db
+ */
+export async function createUser(db, {
   name,
   email,
   phone,
   referralCode,
   passwordHash,
 }) {
-  await initializeDatabase();
-  const user = {
-    id: randomUUID(),
+  await initializeDatabase(db);
+
+  const id = crypto.randomUUID();
+  const createdAt = new Date();
+
+  try {
+    await db.prepare(`
+      INSERT INTO users (
+        id, name, email, phone, referral_code, password_hash,
+        cash_cents, starting_cash_cents, holdings_json, recent_trades_json, created_at
+      ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+    `).bind(
+      id,
+      name,
+      email,
+      phone ?? null,
+      referralCode ?? null,
+      passwordHash,
+      0,
+      0,
+      JSON.stringify([]),
+      JSON.stringify([]),
+      createdAt.toISOString()
+    ).run();
+  } catch (error) {
+    if (
+      error.message?.includes('UNIQUE') ||
+      error.message?.includes('constraint failed')
+    ) {
+      throw new DuplicateEmailError('An account with that email already exists.');
+    }
+    throw error;
+  }
+
+  return {
+    id,
     name,
     email,
     phone,
@@ -107,67 +122,53 @@ export async function createUser({
     startingCashCents: 0,
     holdings: [],
     recentTrades: [],
-    createdAt: new Date(),
+    createdAt,
     version: 0,
   };
-
-  try {
-    await client.execute({
-      sql: `INSERT INTO users (
-        id, name, email, phone, referral_code, password_hash, cash_cents,
-        starting_cash_cents, holdings_json, recent_trades_json, created_at
-      ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
-      args: [
-        user.id,
-        user.name,
-        user.email,
-        user.phone ?? null,
-        user.referralCode ?? null,
-        user.passwordHash,
-        user.cashCents,
-        user.startingCashCents,
-        JSON.stringify(user.holdings),
-        JSON.stringify(user.recentTrades),
-        user.createdAt.toISOString(),
-      ],
-    });
-  } catch (error) {
-    if (error?.code === 'SQLITE_CONSTRAINT_UNIQUE') {
-      throw new DuplicateEmailError('An account with that email already exists.');
-    }
-    throw error;
-  }
-  return user;
 }
 
-export async function findUserByEmail(email) {
-  await initializeDatabase();
-  const result = await client.execute({
-    sql: 'SELECT * FROM users WHERE email = ?',
-    args: [email],
-  });
-  return mapUser(result.rows[0]);
+/**
+ * Find user by email
+ * @param {D1Database} db
+ */
+export async function findUserByEmail(db, email) {
+  await initializeDatabase(db);
+
+  const row = await db.prepare(
+    'SELECT * FROM users WHERE email = ?'
+  ).bind(email).first();
+
+  return mapUser(row);
 }
 
-export async function findUserById(id) {
-  if (typeof id !== 'string') {
-    return null;
-  }
-  await initializeDatabase();
-  const result = await client.execute({
-    sql: 'SELECT * FROM users WHERE id = ?',
-    args: [id],
-  });
-  return mapUser(result.rows[0]);
+/**
+ * Find user by ID
+ * @param {D1Database} db
+ */
+export async function findUserById(db, id) {
+  if (typeof id !== 'string') return null;
+
+  await initializeDatabase(db);
+
+  const row = await db.prepare(
+    'SELECT * FROM users WHERE id = ?'
+  ).bind(id).first();
+
+  return mapUser(row);
 }
 
-export async function updateUserProfile(user, { name, phone }) {
-  await initializeDatabase();
-  const result = await client.execute({
-    sql: 'UPDATE users SET name = ?, phone = ? WHERE id = ?',
-    args: [name, phone || null, user.id],
-  });
-  if (result.rowsAffected !== 1) {
+/**
+ * Update name / phone
+ * @param {D1Database} db
+ */
+export async function updateUserProfile(db, user, { name, phone }) {
+  await initializeDatabase(db);
+
+  const result = await db.prepare(
+    'UPDATE users SET name = ?, phone = ? WHERE id = ?'
+  ).bind(name, phone || null, user.id).run();
+
+  if (result.meta.changes !== 1) {
     return false;
   }
 
@@ -176,23 +177,31 @@ export async function updateUserProfile(user, { name, phone }) {
   return true;
 }
 
-export async function saveUserPortfolio(user, portfolio) {
-  await initializeDatabase();
+/**
+ * Save portfolio (with optimistic locking via version)
+ * @param {D1Database} db
+ */
+export async function saveUserPortfolio(db, user, portfolio) {
+  await initializeDatabase(db);
+
   const recentTrades = portfolio.recentTrades.slice(-100);
-  const result = await client.execute({
-    sql: `UPDATE users
-      SET cash_cents = ?, holdings_json = ?, recent_trades_json = ?,
-          version = version + 1
-      WHERE id = ? AND version = ?`,
-    args: [
-      portfolio.cashCents,
-      JSON.stringify(portfolio.holdings),
-      JSON.stringify(recentTrades),
-      user.id,
-      user.version,
-    ],
-  });
-  if (result.rowsAffected !== 1) {
+
+  const result = await db.prepare(`
+    UPDATE users
+    SET cash_cents = ?,
+        holdings_json = ?,
+        recent_trades_json = ?,
+        version = version + 1
+    WHERE id = ? AND version = ?
+  `).bind(
+    portfolio.cashCents,
+    JSON.stringify(portfolio.holdings),
+    JSON.stringify(recentTrades),
+    user.id,
+    user.version
+  ).run();
+
+  if (result.meta.changes !== 1) {
     return false;
   }
 
@@ -200,5 +209,6 @@ export async function saveUserPortfolio(user, portfolio) {
   user.holdings = portfolio.holdings;
   user.recentTrades = recentTrades;
   user.version += 1;
+
   return true;
 }
