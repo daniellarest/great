@@ -1,10 +1,9 @@
 // src/models/User.js
-// D1 version (replaces Turso / @libsql/client)
+// D1 version
 
 export class DuplicateEmailError extends Error {}
 
 /**
- * Initialize tables (safe to call multiple times).
  * @param {D1Database} db
  */
 export async function initializeDatabase(db) {
@@ -35,7 +34,6 @@ export async function initializeDatabase(db) {
 }
 
 /**
- * Simple health check
  * @param {D1Database} db
  */
 export async function checkDatabase(db) {
@@ -44,9 +42,6 @@ export async function checkDatabase(db) {
   return true;
 }
 
-/**
- * Map a D1 row to the application user object
- */
 function mapUser(row) {
   if (!row) return null;
 
@@ -67,7 +62,6 @@ function mapUser(row) {
 }
 
 /**
- * Create a new user
  * @param {D1Database} db
  */
 export async function createUser(db, {
@@ -128,37 +122,29 @@ export async function createUser(db, {
 }
 
 /**
- * Find user by email
  * @param {D1Database} db
  */
 export async function findUserByEmail(db, email) {
   await initializeDatabase(db);
-
-  const row = await db.prepare(
-    'SELECT * FROM users WHERE email = ?'
-  ).bind(email).first();
-
+  const row = await db.prepare('SELECT * FROM users WHERE email = ?')
+    .bind(email)
+    .first();
   return mapUser(row);
 }
 
 /**
- * Find user by ID
  * @param {D1Database} db
  */
 export async function findUserById(db, id) {
   if (typeof id !== 'string') return null;
-
   await initializeDatabase(db);
-
-  const row = await db.prepare(
-    'SELECT * FROM users WHERE id = ?'
-  ).bind(id).first();
-
+  const row = await db.prepare('SELECT * FROM users WHERE id = ?')
+    .bind(id)
+    .first();
   return mapUser(row);
 }
 
 /**
- * Update name / phone
  * @param {D1Database} db
  */
 export async function updateUserProfile(db, user, { name, phone }) {
@@ -178,7 +164,6 @@ export async function updateUserProfile(db, user, { name, phone }) {
 }
 
 /**
- * Save portfolio (with optimistic locking via version)
  * @param {D1Database} db
  */
 export async function saveUserPortfolio(db, user, portfolio) {
