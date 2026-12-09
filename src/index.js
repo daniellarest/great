@@ -22,7 +22,7 @@ function base64UrlEncode(value) {
 }
 
 function base64UrlDecode(value) {
-  const padded = value.replace(/-/g, '+').replace(/_/g, '/').padEnd(Math.ceil(value.length / 4) * 4, '=');
+  const padded = value.replace(/-/g, '+').replace(/\//g, '/').padEnd(Math.ceil(value.length / 4) * 4, '=');
   const binary = atob(padded);
   return Uint8Array.from(binary, (character) => character.charCodeAt(0));
 }
@@ -121,7 +121,7 @@ async function verifyPassword(password, encoded) {
   const bits = await crypto.subtle.deriveBits(
     { name: 'PBKDF2', salt, iterations, hash: 'SHA-256' },
     keyMaterial,
-    expected.length * 8,
+    256,
   );
   const actual = new Uint8Array(bits);
 
@@ -142,7 +142,7 @@ async function initializeDatabase(db) {
         password_hash TEXT NOT NULL,
         cash_cents INTEGER NOT NULL,
         starting_cash_cents INTEGER NOT NULL,
-        holdings_json TEXT NOT NOT NULL,
+        holdings_json TEXT NOT NULL,
         recent_trades_json TEXT NOT NULL,
         created_at TEXT NOT NULL,
         version INTEGER NOT NULL DEFAULT 0
@@ -246,7 +246,7 @@ export default {
           const referralCode = typeof body.referralCode === 'string' ? body.referralCode.trim() : '';
 
           if (name.length < 1 || name.length > 100) return json({ error: 'Name must be between 1 and 100 characters.' }, 400);
-          if (email.length > 254 || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) return json({ error: 'A valid email address is required.' }, 400);
+          if (email.length > 254 || !/^[^\s@]+@[^\s@]+$/.test(email)) return json({ error: 'A valid email address is required.' }, 400);
           if (!password || password.length < 12 || password.length > 72) return json({ error: 'Password must be 12-72 characters.' }, 400);
           if (phone.length > 32 || (phone && !/^ [+\d\s().-]+$/.test(phone))) return json({ error: 'Phone number has an invalid format.' }, 400);
           if (referralCode.length > 32 || (referralCode && !/^[A-Za-z0-9_-]+$/.test(referralCode))) return json({ error: 'Referral code has an invalid format.' }, 400);
@@ -305,7 +305,7 @@ export default {
             if (name.length < 1 || name.length > 100) return json({ error: 'Name must be between 1 and 100 characters.' }, 400);
             if (phone.length > 32 || (phone && !/^ [+\d\s().-]+$/.test(phone))) return json({ error: 'Phone number has an invalid format.' }, 400);
             await env.DB.prepare('UPDATE users SET name = ?, phone = ? WHERE id = ?').bind(name, phone || null, auth.user.id).run();
-            const row = await env.DB.prepare('SELECT * FROM users WHERE id = ?').bind(auth.user.id).first();
+            const row = await env.DB.prepare('SELECT * FROM users WHERE id = ?').bind(id).first();
             return json({ demoMode: true, user: publicUser(row) });
           }
         }
