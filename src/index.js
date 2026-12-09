@@ -248,7 +248,7 @@ export default {
           if (name.length < 1 || name.length > 100) return json({ error: 'Name must be between 1 and 100 characters.' }, 400);
           if (email.length > 254 || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) return json({ error: 'A valid email address is required.' }, 400);
           if (!password || password.length < 12 || password.length > 72) return json({ error: 'Password must be 12-72 characters.' }, 400);
-          if (phone.length > 32 || (phone && !/^ [+\d\s().-]+$/.test(phone))) return json({ error: 'Phone number has an invalid format.' }, 400);
+          if (phone.length > 32 || (phone && !/^[+\d\s().-]+$/.test(phone))) return json({ error: 'Phone number has an invalid format.' }, 400);
           if (referralCode.length > 32 || (referralCode && !/^[A-Za-z0-9_-]+$/.test(referralCode))) return json({ error: 'Referral code has an invalid format.' }, 400);
 
           const existing = await env.DB.prepare('SELECT id FROM users WHERE email = ?').bind(email).first();
@@ -303,7 +303,7 @@ export default {
             const name = typeof body?.name === 'string' ? body.name.trim() : '';
             const phone = typeof body?.phone === 'string' ? body.phone.trim() : '';
             if (name.length < 1 || name.length > 100) return json({ error: 'Name must be between 1 and 100 characters.' }, 400);
-            if (phone.length > 32 || (phone && !/^ [+\d\s().-]+$/.test(phone))) return json({ error: 'Phone number has an invalid format.' }, 400);
+            if (phone.length > 32 || (phone && !/^[+\d\s().-]+$/.test(phone))) return json({ error: 'Phone number has an invalid format.' }, 400);
             await env.DB.prepare('UPDATE users SET name = ?, phone = ? WHERE id = ?').bind(name, phone || null, auth.user.id).run();
             const row = await env.DB.prepare('SELECT * FROM users WHERE id = ?').bind(auth.user.id).first();
             return json({ demoMode: true, user: publicUser(row) });
