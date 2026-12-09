@@ -1,5 +1,5 @@
 name = "teslafuture"
-main = "src/worker.js"
+main = "src/index.js"
 compatibility_date = "2026-12-08"
 compatibility_flags = ["nodejs_compat"]
 

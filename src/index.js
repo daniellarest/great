@@ -96,11 +96,11 @@ async function hashPassword(password) {
     ['deriveBits'],
   );
   const bits = await crypto.subtle.deriveBits(
-    { name: 'PBKDF2', salt, iterations: 120000, hash: 'SHA-256' },
+    { name: 'PBKDF2', salt, iterations: 12000, hash: 'SHA-256' },
     keyMaterial,
     256,
   );
-  return `pbkdf2$120000$${base64Url(salt)}$${base64Url(new Uint8Array(bits))}`;
+  return `pbkdf2$12000$${base64Url(salt)}$${base64Url(new Uint8Array(bits))}`;
 }
 
 async function verifyPassword(password, encoded) {
@@ -172,6 +172,19 @@ async function initializeDatabase(db) {
       if (!/duplicate column/i.test(error?.message || '')) throw error;
     }
   }
+
+  await db.prepare(`
+    CREATE TABLE IF NOT EXISTS admin_balance_adjustments (
+      id TEXT PRIMARY KEY,
+      user_id TEXT NOT NULL,
+      admin_email TEXT NOT NULL,
+      before_json TEXT,
+      after_json TEXT,
+      reason TEXT,
+      amount_cents INTEGER,
+      created_at TEXT NOT NULL
+    )
+  `).run();
 }
 
 function publicUser(row) {
@@ -181,6 +194,10 @@ function publicUser(row) {
     email: row.email,
     phone: row.phone ?? '',
     createdAt: row.created_at,
+    walletBalanceCents: Number(row.wallet_balance_cents ?? row.cash_cents ?? 0),
+    profitEarnedCents: Number(row.profit_earned_cents || 0),
+    totalDepositedCents: Number(row.total_deposited_cents || 0),
+    activeInvestmentsCents: Number(row.active_investments_cents || 0),
   };
 }
 
@@ -192,12 +209,16 @@ function mapUser(row) {
     email: row.email,
     phone: row.phone ?? undefined,
     passwordHash: row.password_hash,
-    cashCents: Number(row.wallet_balance_cents ?? row.cash_cents),
-    startingCashCents: Number(row.starting_cash_cents),
+    cashCents: Number(row.wallet_balance_cents ?? row.cash_cents ?? 0),
+    walletBalanceCents: Number(row.wallet_balance_cents ?? row.cash_cents ?? 0),
+    profitEarnedCents: Number(row.profit_earned_cents || 0),
+    totalDepositedCents: Number(row.total_deposited_cents || 0),
+    activeInvestmentsCents: Number(row.active_investments_cents || 0),
+    startingCashCents: Number(row.starting_cash_cents || 0),
     holdings: JSON.parse(row.holdings_json || '[]'),
     recentTrades: JSON.parse(row.recent_trades_json || '[]'),
     createdAt: row.created_at,
-    version: Number(row.version),
+    version: Number(row.version || 0),
   };
 }
 
@@ -296,6 +317,7 @@ async function handleAdminRequest(request, env, url) {
         return json({ error: `Invalid ${apiName}; provide a non-negative amount in cents.` }, 400);
       }
     }
+
     const reason = typeof body.reason === 'string' ? body.reason.trim() : '';
     if (reason.length < 3 || reason.length > 200) {
       return json({ error: 'Add an audit note between 3 and 200 characters.' }, 400);
@@ -313,12 +335,8 @@ async function handleAdminRequest(request, env, url) {
     await env.DB.batch([
       env.DB.prepare(`
         UPDATE users SET
-          wallet_balance_cents = ?,
-          cash_cents = ?,
-          profit_earned_cents = ?,
-          total_deposited_cents = ?,
-          active_investments_cents = ?,
-          version = version + 1
+          wallet_balance_cents = ?, cash_cents = ?, profit_earned_cents = ?,
+          total_deposited_cents = ?, active_investments_cents = ?, version = version + 1
         WHERE id = ?
       `).bind(
         body.walletBalanceCents,
@@ -472,6 +490,10 @@ export default {
             demoMode: true,
             currency: 'USD',
             cashCents: auth.user.cashCents,
+            walletBalanceCents: auth.user.walletBalanceCents,
+            profitEarnedCents: auth.user.profitEarnedCents,
+            totalDepositedCents: auth.user.totalDepositedCents,
+            activeInvestmentsCents: auth.user.activeInvestmentsCents,
             startingCashCents: auth.user.startingCashCents,
             holdings,
             holdingsValueCents,
