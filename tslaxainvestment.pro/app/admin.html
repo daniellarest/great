@@ -1,0 +1,84 @@
+<!DOCTYPE html>
+<html lang="en" class="dark">
+<head>
+<meta charset="UTF-8"><meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Admin | TESLA SPACE</title>
+<link rel="preconnect" href="https://fonts.googleapis.com/">
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&amp;family=Montserrat:wght@700;800&amp;display=swap" rel="stylesheet">
+<script src="https://cdn.tailwindcss.com/"></script>
+<style>body{font-family:'Inter',sans-serif;}</style>
+<link rel="stylesheet" href="../site-theme.css">
+</head>
+<body class="bg-black text-white min-h-screen">
+<header class="flex items-center justify-between px-6 md:px-10 h-16 border-b border-white/[0.06]">
+  <a href="../dashboard.html" class="text-sm font-bold tracking-[0.25em] uppercase" style="font-family:'Montserrat',sans-serif;">TESLA <span class="text-red-500">SPACE</span></a>
+  <div class="flex items-center gap-4 text-sm">
+    <span id="admin-email" class="text-white/50"></span>
+    <button id="logout-btn" type="button" class="text-red-400 hover:text-red-300">Sign out</button>
+  </div>
+</header>
+
+<main class="max-w-6xl mx-auto px-4 py-8">
+  <div class="flex flex-col md:flex-row md:items-end md:justify-between gap-4 mb-6">
+    <div>
+      <h1 class="text-2xl font-bold">User balances</h1>
+      <p class="text-white/40 text-sm mt-1">Edit wallet balance, profit earned, total deposited, and active investment for any user.</p>
+    </div>
+    <div class="flex gap-2">
+      <input id="search-input" type="search" placeholder="Search name or email" class="bg-white/[0.03] border border-white/[0.08] rounded-xl px-4 py-2.5 text-sm w-64 focus:outline-none focus:border-red-500/50">
+      <button id="search-btn" type="button" class="bg-white/[0.06] hover:bg-white/[0.1] rounded-xl px-4 py-2.5 text-sm">Search</button>
+    </div>
+  </div>
+
+  <p id="status" class="text-sm text-white/50 mb-4" role="status"></p>
+
+  <div class="overflow-x-auto border border-white/[0.06] rounded-2xl">
+    <table class="w-full text-sm">
+      <thead class="bg-white/[0.03] text-white/50 text-left">
+        <tr>
+          <th class="px-4 py-3 font-medium">User</th>
+          <th class="px-4 py-3 font-medium">Wallet</th>
+          <th class="px-4 py-3 font-medium">Profit</th>
+          <th class="px-4 py-3 font-medium">Deposited</th>
+          <th class="px-4 py-3 font-medium">Active invest.</th>
+          <th class="px-4 py-3 font-medium"></th>
+        </tr>
+      </thead>
+      <tbody id="users-body" class="divide-y divide-white/[0.06]"></tbody>
+    </table>
+  </div>
+</main>
+
+<dialog id="edit-dialog" class="bg-[#0a0a0a] text-white border border-white/[0.1] rounded-2xl p-0 max-w-md w-[calc(100%-2rem)] backdrop:bg-black/70">
+  <form id="edit-form" method="dialog" class="p-6 space-y-4">
+    <h2 class="text-lg font-semibold">Edit balances</h2>
+    <p id="edit-user-label" class="text-sm text-white/50"></p>
+    <input type="hidden" id="edit-user-id">
+    <div class="grid grid-cols-2 gap-3">
+      <label class="block text-xs text-white/40">Wallet (USD)
+        <input id="edit-wallet" type="number" min="0" step="0.01" required class="mt-1 w-full bg-white/[0.03] border border-white/[0.08] rounded-xl px-3 py-2 text-sm text-white focus:outline-none focus:border-red-500/50">
+      </label>
+      <label class="block text-xs text-white/40">Profit earned (USD)
+        <input id="edit-profit" type="number" min="0" step="0.01" required class="mt-1 w-full bg-white/[0.03] border border-white/[0.08] rounded-xl px-3 py-2 text-sm text-white focus:outline-none focus:border-red-500/50">
+      </label>
+      <label class="block text-xs text-white/40">Total deposited (USD)
+        <input id="edit-deposited" type="number" min="0" step="0.01" required class="mt-1 w-full bg-white/[0.03] border border-white/[0.08] rounded-xl px-3 py-2 text-sm text-white focus:outline-none focus:border-red-500/50">
+      </label>
+      <label class="block text-xs text-white/40">Active investment (USD)
+        <input id="edit-active" type="number" min="0" step="0.01" required class="mt-1 w-full bg-white/[0.03] border border-white/[0.08] rounded-xl px-3 py-2 text-sm text-white focus:outline-none focus:border-red-500/50">
+      </label>
+    </div>
+    <label class="block text-xs text-white/40">Audit note (required)
+      <input id="edit-reason" type="text" minlength="3" maxlength="200" required placeholder="e.g. Manual adjustment after deposit" class="mt-1 w-full bg-white/[0.03] border border-white/[0.08] rounded-xl px-3 py-2 text-sm text-white focus:outline-none focus:border-red-500/50">
+    </label>
+    <p id="edit-error" class="text-sm text-red-400"></p>
+    <div class="flex justify-end gap-2 pt-2">
+      <button type="button" id="edit-cancel" class="px-4 py-2 rounded-xl text-sm text-white/60 hover:text-white">Cancel</button>
+      <button type="submit" id="edit-save" class="bg-red-600 hover:bg-red-700 px-4 py-2 rounded-xl text-sm font-semibold">Save</button>
+    </div>
+  </form>
+</dialog>
+
+<script type="module" src="admin.js"></script>
+</body>
+</html>
