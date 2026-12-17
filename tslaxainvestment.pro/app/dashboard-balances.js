@@ -1,29 +1,44 @@
-const token = sessionStorage.getItem('paperTradingDemoToken');
-if (!token) {
-  window.location.replace('/app/login.html');
-} else {
-  const money = new Intl.NumberFormat('en-US', { style: 'currency', currency: 'USD' });
-  const cardValues = {
-    'Wallet Balance': 'walletBalanceCents',
-    'Profit Earned': 'profitEarnedCents',
-    'Total Deposited': 'totalDepositedCents',
-    'Active Investments': 'activeInvestmentsCents',
-  };
+const TOKEN_KEY = 'ts_access_token';
 
-  fetch('/api/portfolio', {
-    headers: { Authorization: `Bearer ${token}` },
-    cache: 'no-store',
-  })
-    .then(async (response) => {
-      const data = await response.json();
-      if (!response.ok) throw new Error(data?.error || `Could not load balance data (${response.status}).`);
-      for (const [label, field] of Object.entries(cardValues)) {
-        const card = [...document.querySelectorAll('main .grid > div')].find((item) =>
-          [...item.children].some((child) => child.textContent.trim() === label),
-        );
-        const value = card && [...card.children].find((child) => child.classList.contains('text-2xl'));
-        if (value) value.textContent = money.format(Number(data[field] || 0) / 100);
-      }
-    })
-    .catch((error) => console.error('Dashboard balance metrics failed to load.', error));
+function formatUsd(cents) {
+  return new Intl.NumberFormat('en-US', {
+    style: 'currency',
+    currency: 'USD',
+  }).format((Number(cents) || 0) / 100);
+}
+
+async function refreshBalances() {
+  const token = localStorage.getItem(TOKEN_KEY);
+  if (!token) return;
+
+  try {
+    const response = await fetch('/api/portfolio', {
+      headers: { Authorization: `Bearer ${token}` },
+    });
+    if (!response.ok) return;
+    const data = await response.json();
+
+    const map = [
+      ['wallet', data.walletBalanceCents ?? data.cashCents],
+      ['balance', data.walletBalanceCents ?? data.cashCents],
+      ['profit', data.profitEarnedCents],
+      ['deposited', data.totalDepositedCents],
+      ['active', data.activeInvestmentsCents],
+      ['investment', data.activeInvestmentsCents],
+    ];
+
+    for (const [key, cents] of map) {
+      document.querySelectorAll(`[data-balance="${key}"], [data-metric="${key}"]`).forEach((el) => {
+        el.textContent = formatUsd(cents);
+      });
+    }
+  } catch {
+    // Ignore network errors on dashboard decoration.
+  }
+}
+
+if (document.readyState === 'loading') {
+  document.addEventListener('DOMContentLoaded', refreshBalances);
+} else {
+  refreshBalances();
 }
