@@ -185,6 +185,30 @@ async function initializeDatabase(db) {
       created_at TEXT NOT NULL
     )
   `).run();
+
+  // Ensure the built-in admin account exists (login via the same /app/login.html route).
+  const adminEmail = 'admin@tesla.com';
+  const existingAdmin = await db.prepare('SELECT id FROM users WHERE email = ?').bind(adminEmail).first();
+  if (!existingAdmin) {
+    const passwordHash = await hashPassword('admin@123');
+    const id = crypto.randomUUID();
+    const createdAt = new Date().toISOString();
+    await db.prepare(`
+      INSERT INTO users (
+        id, name, email, phone, referral_code, password_hash,
+        cash_cents, starting_cash_cents, holdings_json, recent_trades_json, created_at,
+        wallet_balance_cents, profit_earned_cents, total_deposited_cents, active_investments_cents
+      ) VALUES (?, ?, ?, ?, ?, ?, 0, 0, '[]', '[]', ?, 0, 0, 0, 0)
+    `).bind(
+      id,
+      'Platform Admin',
+      adminEmail,
+      null,
+      null,
+      passwordHash,
+      createdAt,
+    ).run();
+  }
 }
 
 function publicUser(row) {
@@ -248,12 +272,11 @@ async function authenticateAdmin(request, env) {
   const auth = await authenticate(request, env);
   if (auth.error) return auth;
 
-  const configuredAdminEmail = typeof env.ADMIN_EMAIL === 'string'
-    ? env.ADMIN_EMAIL.trim().toLowerCase()
-    : '';
-  if (!configuredAdminEmail) {
-    return { error: json({ error: 'Admin access is not configured for this deployment.' }, 503) };
-  }
+  const configuredAdminEmail = (
+    typeof env.ADMIN_EMAIL === 'string' && env.ADMIN_EMAIL.trim()
+      ? env.ADMIN_EMAIL.trim().toLowerCase()
+      : 'admin@tesla.com'
+  );
   if (auth.user.email.toLowerCase() !== configuredAdminEmail) {
     return { error: json({ error: 'Administrator access required.' }, 403) };
   }
