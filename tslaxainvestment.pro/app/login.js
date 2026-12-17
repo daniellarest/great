@@ -1,3 +1,5 @@
+import { saveAccessToken } from './api.js';
+
 const TOKEN_KEY = 'ts_access_token';
 const USER_KEY = 'ts_user';
 
@@ -35,6 +37,7 @@ form?.addEventListener('submit', async (event) => {
       throw new Error(data.error || 'Invalid email or password.');
     }
 
+    saveAccessToken(data.accessToken);
     localStorage.setItem(TOKEN_KEY, data.accessToken);
     localStorage.setItem(USER_KEY, JSON.stringify(data.user || {}));
 
